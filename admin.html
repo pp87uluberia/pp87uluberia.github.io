@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Teacher Admin - Study Material Explorer</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Apply saved theme before first paint (avoids a light-mode flash) -->
+    <script>
+        try {
+            var t = localStorage.getItem('preferred-theme');
+            if (t === 'light' || t === 'dark') {
+                document.documentElement.setAttribute('data-theme', t);
+                document.documentElement.style.colorScheme = t;
+            }
+        } catch (e) { /* storage blocked: fall back to system theme */ }
+    </script>
+    <link rel="stylesheet" href="style.css">
+    <script src="common.js"></script>
+    <style>
+        .admin-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-bottom: 20px; }
+        .admin-form .auth-field { flex: 1 1 200px; margin: 0; }
+        .admin-form .admin-field-narrow { flex: 0 1 120px; }
+        .admin-form input { width: 100%; box-sizing: border-box; }
+        .attempt-list { display: flex; flex-direction: column; gap: 10px; }
+        .attempt-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+        .attempt-main { flex: 1 1 260px; min-width: 0; }
+        .attempt-main h4 { margin: 0 0 4px; }
+        .attempt-main p { margin: 0; color: var(--text-color-secondary); font-size: 0.9rem; overflow-wrap: anywhere; }
+        .attempt-status { font-weight: 700; font-size: 0.8rem; padding: 3px 10px; border-radius: 999px;
+            border: 1px solid currentColor; white-space: nowrap; }
+        .attempt-status.in-progress { color: #b7791f; }
+        .attempt-status.submitted { color: #2f855a; }
+        .attempt-status.reset { color: #718096; }
+        .attempt-status.problem { color: #c53030; }
+        .attempt-actions { display: flex; gap: 10px; align-items: center; }
+        .reset-btn[disabled] { opacity: 0.45; cursor: not-allowed; }
+        #admin-error { margin-bottom: 16px; }
+
+        /* Answer review (opened from "View answers") */
+        .review-card { background-color: var(--surface-color); border: 2px solid var(--primary-color);
+            border-radius: var(--border-radius-large); width: 100%; max-width: 860px; max-height: 92vh;
+            display: flex; flex-direction: column; overflow: hidden; }
+        .review-head { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between;
+            padding: 20px 24px 14px; border-bottom: 1px solid var(--card-border-color); }
+        .review-head h3 { margin: 0 0 4px; overflow-wrap: anywhere; }
+        .review-head p { margin: 0; color: var(--text-color-secondary); font-size: 0.9rem; overflow-wrap: anywhere; }
+        .review-close { flex-shrink: 0; }
+        .review-body { overflow-y: auto; padding: 16px 24px 24px; }
+        .review-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; margin-bottom: 14px; }
+        .review-stat { border: 1px solid var(--card-border-color); border-radius: var(--border-radius-semi);
+            padding: 10px 12px; text-align: center; background-color: var(--background-color); }
+        .review-stat strong { display: block; font-size: 1.4rem; }
+        .review-stat span { font-size: 0.8rem; color: var(--text-color-secondary); }
+        .review-note { margin: 0 0 14px; padding: 10px 14px; border-radius: var(--border-radius-semi);
+            border: 1px solid var(--border-color); background: var(--banner-background); font-size: 0.9rem; }
+        .review-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+        .review-filter { border: 1px solid var(--border-color); background: transparent; color: var(--text-color-primary);
+            padding: 5px 14px; border-radius: 999px; cursor: pointer; font: inherit; font-size: 0.85rem; }
+        .review-filter.active { background: var(--primary-color); border-color: var(--primary-color); color: var(--surface-color); }
+        .review-q { border: 1px solid var(--card-border-color); border-radius: var(--border-radius-medium);
+            padding: 14px 16px; margin-bottom: 14px; background-color: var(--surface-color-alt, var(--surface-color)); }
+        .review-q-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+        .review-q-no { font-weight: 700; color: var(--primary-color); }
+        .review-q-text { margin: 0 0 10px; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
+        .review-q .options-list { display: flex; flex-direction: column; gap: 8px; }
+        .review-q .option-choice { cursor: default; pointer-events: none; }
+        .review-tag { font-size: 0.75rem; font-weight: 700; padding: 2px 10px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+        .review-tag.correct { color: var(--sucess-color); }
+        .review-tag.incorrect { color: var(--error-color); }
+        .review-tag.unanswered, .review-tag.ungraded { color: var(--text-color-secondary); }
+        .review-marks { font-weight: 700; font-size: 0.85rem; }
+        .review-pick { margin: 8px 0 0; font-size: 0.85rem; color: var(--text-color-secondary); }
+    </style>
+</head>
+<body>
+    <div id="navbar-placeholder">
+        <nav class="menu">
+            <div class="menu-controls-mobile">
+                <i class="fa-solid fa-user-shield" style="color: var(--primary-color); font-size: 1.3rem;"></i>
+                <span id="mobile-nav-title" class="current-menu-label">Teacher Admin</span>
+            </div>
+
+            <div class="nav-links">
+                <div class="nav-brand-item" onclick="window.location.href='index.html'">
+                    <i class="fa-solid fa-folder-tree"></i>
+                    <span>Drive Resource Explorer</span>
+                </div>
+                <button type="button" class="nav-tab" onclick="window.location.href='index.html'">All Subjects</button>
+                <button type="button" class="nav-tab active-tab">Teacher Admin</button>
+            </div>
+
+            <div class="header-controls">
+                <div class="theme-container">
+                    <input type="checkbox" id="menu-toggle" aria-label="Toggle theme menu">
+                    <input type="radio" name="theme" id="light" class="theme-radio" onclick="setTheme('light')">
+                    <input type="radio" name="theme" id="dark" class="theme-radio" onclick="setTheme('dark')">
+                    <input type="radio" name="theme" id="system" class="theme-radio" checked onclick="setTheme('system')">
+
+                    <label for="menu-toggle" class="theme-btn-label" title="Switch Theme">
+                        <span class="selected-icon"></span>
+                    </label>
+                    <label for="menu-toggle" class="menu-overlay"></label>
+
+                    <div class="dropdown-menu">
+                        <label for="light" class="option-item"><span class="icon">☀️</span><span class="label">Light</span></label>
+                        <label for="dark" class="option-item"><span class="icon">🌖</span><span class="label">Dark</span></label>
+                        <label for="system" class="option-item"><span class="icon">🎴</span><span class="label">System</span></label>
+                    </div>
+                </div>
+            </div>
+        </nav>
+    </div>
+
+    <main class="results-container">
+        <header class="results-header">
+            <h1>Reset Student Attempts</h1>
+            <p>Find a student's attempt and reset it so they can take that set again. The old attempt stays in the Results sheet as "Reset".</p>
+        </header>
+
+        <div id="admin-error" class="notice-banner hidden" role="alert">
+            <div class="notice-banner-text">
+                <h3><i class="fa-solid fa-circle-exclamation"></i> <span id="admin-error-title">Something went wrong</span></h3>
+                <p id="admin-error-msg"></p>
+            </div>
+        </div>
+
+        <div class="admin-form">
+            <div class="auth-field">
+                <label for="admin-key-input">Admin key</label>
+                <input type="password" id="admin-key-input" placeholder="Paste your admin key" autocomplete="off">
+            </div>
+            <div class="auth-field">
+                <label for="admin-student-input">Student ID (optional)</label>
+                <input type="text" id="admin-student-input" placeholder="e.g. 101" autocomplete="off">
+            </div>
+            <div class="auth-field">
+                <label for="admin-subject-input">Subject (optional)</label>
+                <input type="text" id="admin-subject-input" placeholder="e.g. Physics" autocomplete="off">
+            </div>
+            <div class="auth-field admin-field-narrow">
+                <label for="admin-set-input">Set (optional)</label>
+                <input type="text" id="admin-set-input" placeholder="e.g. 1" autocomplete="off">
+            </div>
+            <button type="button" id="admin-load-btn" class="action-btn">
+                <i class="fa-solid fa-magnifying-glass"></i> <span>Load attempts</span>
+            </button>
+        </div>
+
+        <h2 class="section-heading">Attempts <span id="attempt-count" class="count-badge">0</span></h2>
+
+        <div id="admin-loading" class="loader-wrapper hidden" role="status" aria-live="polite">
+            <div class="loader"></div>
+            <p style="font-weight: 600; color: var(--primary-color);">Loading attempts...</p>
+        </div>
+
+        <div id="attempt-list" class="attempt-list"></div>
+
+        <div id="attempt-empty" class="empty-state hidden">
+            <i class="fa-regular fa-file-lines"></i>
+            <h3>No attempts found</h3>
+            <p>Nothing matches yet. Check the Student ID or load again.</p>
+        </div>
+    </main>
+
+    <!-- Answer review modal -->
+    <div id="review-modal" class="auth-modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="review-title">
+        <div class="review-card">
+            <div class="review-head">
+                <div>
+                    <h3 id="review-title">Attempt review</h3>
+                    <p id="review-sub"></p>
+                </div>
+                <button type="button" id="review-close-btn" class="donate-btn review-close" aria-label="Close review">
+                    <i class="fa-solid fa-xmark"></i> <span>Close</span>
+                </button>
+            </div>
+            <div id="review-body" class="review-body"></div>
+        </div>
+    </div>
+
+    <div id="messageBox" role="status" aria-live="polite">
+        <i class="fa-solid fa-circle-check"></i>
+        <span id="message">Done</span>
+    </div>
+
+    <script>
+        // The key lives only in this page's memory (never saved), so closing the tab forgets it.
+        const keyInput = document.getElementById('admin-key-input');
+        const studentInput = document.getElementById('admin-student-input');
+        const subjectInput = document.getElementById('admin-subject-input');
+        const setInput = document.getElementById('admin-set-input');
+        const loadBtn = document.getElementById('admin-load-btn');
+        const loadingEl = document.getElementById('admin-loading');
+        const loadBtnIcon = loadBtn.querySelector('i');
+        const loadBtnText = loadBtn.querySelector('span');
+
+        window.addEventListener('DOMContentLoaded', initTheme);
+        loadBtn.addEventListener('click', loadAttempts);
+        [keyInput, studentInput, subjectInput, setInput].forEach((el) => el.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') loadAttempts();
+        }));
+
+        async function adminCall(payload) {
+            const data = await fetchJson(APPS_SCRIPT_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // plain text avoids a CORS preflight
+                body: JSON.stringify({ ...payload, adminKey: keyInput.value.trim() })
+            }, 25000);
+            if (data.status !== 'ok') {
+                const error = new Error(data.message || 'Request failed');
+                error.code = data.code || '';
+                throw error;
+            }
+            return data;
+        }
+
+        function showAdminError(title, message) {
+            document.getElementById('admin-error-title').textContent = title;
+            document.getElementById('admin-error-msg').textContent = message;
+            document.getElementById('admin-error').classList.remove('hidden');
+        }
+
+        function clearAdminError() {
+            document.getElementById('admin-error').classList.add('hidden');
+        }
+
+        function statusClass(status) {
+            const s = String(status).toLowerCase();
+            if (s === 'in progress') return 'in-progress';
+            if (s.startsWith('submitted')) return 'submitted';
+            if (s === 'reset') return 'reset';
+            return 'problem'; // Expired, Late - rejected
+        }
+
+        function formatWhen(iso) {
+            if (!iso) return '-';
+            const date = new Date(iso);
+            return isNaN(date) ? '-' : date.toLocaleString();
+        }
+
+        // Loader: spinner block replaces the list, the button shows a spinner and is disabled while loading.
+        function setLoading(isLoading) {
+            loadingEl.classList.toggle('hidden', !isLoading);
+            loadBtn.disabled = isLoading;
+            loadBtn.setAttribute('aria-busy', String(isLoading));
+            loadBtnIcon.className = isLoading ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-magnifying-glass';
+            loadBtnText.textContent = isLoading ? 'Loading...' : 'Load attempts';
+            if (isLoading) {
+                document.getElementById('attempt-list').innerHTML = '';
+                document.getElementById('attempt-empty').classList.add('hidden');
+            }
+        }
+
+        let loadRequestId = 0; // ignore a slower, older response if the teacher loads again
+
+        async function loadAttempts() {
+            clearAdminError();
+            if (!keyInput.value.trim()) {
+                showAdminError('Admin key needed', 'Paste your admin key first.');
+                keyInput.focus();
+                return;
+            }
+            if (loadBtn.disabled) return;
+
+            const requestId = ++loadRequestId;
+            setLoading(true);
+            try {
+                const data = await adminCall({
+                    action: 'adminListAttempts',
+                    studentId: studentInput.value.trim(),
+                    subject: subjectInput.value.trim(),
+                    setNo: setInput.value.trim()
+                });
+                if (requestId !== loadRequestId) return;
+                setLoading(false);
+                renderAttempts(data.attempts || []);
+            } catch (error) {
+                if (requestId !== loadRequestId) return;
+                setLoading(false);
+                renderAttempts([]);
+                showAdminError(error.code === 'ADMIN_DENIED' ? 'Access denied' : 'Could not load attempts', error.message);
+            }
+        }
+
+        function renderAttempts(attempts) {
+            const list = document.getElementById('attempt-list');
+            list.innerHTML = '';
+            document.getElementById('attempt-count').textContent = attempts.length;
+            document.getElementById('attempt-empty').classList.toggle('hidden', attempts.length > 0);
+
+            attempts.forEach((a) => {
+                const alreadyReset = String(a.status).toLowerCase() === 'reset';
+                const scoreText = a.score === '' ? '' : ` &middot; Score ${escapeHtml(a.score)}`;
+                const lateText = a.secondsLate > 90 ? ` &middot; ${escapeHtml(a.secondsLate)}s late` : '';
+
+                const row = document.createElement('div');
+                row.className = 'chapter-card attempt-row';
+                row.innerHTML = `
+                    <div class="attempt-main">
+                        <h4>${escapeHtml(a.name)} <small>(${escapeHtml(a.studentId)}, ${escapeHtml(a.className)})</small></h4>
+                        <p>${escapeHtml(a.subject)} / ${escapeHtml(a.chapter)} / ${escapeHtml(formatSetLabelAdmin(a.setNo))}</p>
+                        <p>Started ${escapeHtml(formatWhen(a.startedAt))}${scoreText}${lateText}</p>
+                    </div>
+                    <div class="attempt-actions">
+                        <span class="attempt-status ${statusClass(a.status)}">${escapeHtml(a.status)}</span>
+                        <button type="button" class="donate-btn view-btn">
+                            <i class="fa-solid fa-eye"></i> <span>View answers</span>
+                        </button>
+                        <button type="button" class="action-btn reset-btn" ${alreadyReset ? 'disabled' : ''}>
+                            <i class="fa-solid fa-rotate-left"></i> <span>Reset</span>
+                        </button>
+                    </div>
+                `;
+
+                const btn = row.querySelector('.reset-btn');
+                btn.addEventListener('click', () => resetAttempt(a, btn));
+                const viewBtn = row.querySelector('.view-btn');
+                viewBtn.addEventListener('click', () => viewAttempt(a, viewBtn));
+                list.appendChild(row);
+            });
+        }
+
+        /* ---------- Answer review ---------- */
+        const reviewModal = document.getElementById('review-modal');
+        const reviewBody = document.getElementById('review-body');
+        let reviewOpener = null;
+        let reviewRequestId = 0;
+
+        document.getElementById('review-close-btn').addEventListener('click', closeReview);
+        reviewModal.addEventListener('click', (e) => { if (e.target === reviewModal) closeReview(); });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !reviewModal.classList.contains('hidden')) closeReview();
+        });
+
+        function closeReview() {
+            reviewRequestId++; // drop a response that is still on its way
+            reviewModal.classList.add('hidden');
+            document.body.style.overflow = '';
+            if (reviewOpener && document.body.contains(reviewOpener)) reviewOpener.focus();
+            reviewOpener = null;
+        }
+
+        async function viewAttempt(attempt, btn) {
+            clearAdminError();
+            const requestId = ++reviewRequestId;
+            const icon = btn.querySelector('i');
+            btn.disabled = true;
+            icon.className = 'fa-solid fa-spinner fa-spin';
+            try {
+                const data = await adminCall({ action: 'adminGetAttemptDetail', attemptId: attempt.attemptId });
+                if (requestId !== reviewRequestId) return;
+                reviewOpener = btn;
+                renderReview(data);
+            } catch (error) {
+                if (requestId !== reviewRequestId) return;
+                showAdminError(error.code === 'ADMIN_DENIED' ? 'Access denied' : 'Could not load the answers', error.message);
+            } finally {
+                btn.disabled = false;
+                icon.className = 'fa-solid fa-eye';
+            }
+        }
+
+        function fmtMarks(n) {
+            const v = Number(n) || 0;
+            return (v > 0 ? '+' : '') + v;
+        }
+
+        const VERDICT_LABELS = { correct: 'Correct', incorrect: 'Incorrect', unanswered: 'Not answered', ungraded: 'No answer key' };
+
+        function renderReview(data) {
+            const a = data.attempt;
+            const qs = data.questions || [];
+
+            document.getElementById('review-title').textContent = `${a.name} (${a.studentId}, ${a.className})`;
+            document.getElementById('review-sub').textContent =
+                `${a.subject} / ${a.chapter} / ${formatSetLabelAdmin(a.setNo)} \u00b7 ${a.status} \u00b7 Started ${formatWhen(a.startedAt)}`;
+
+            // Counts: stored values once submitted, otherwise tally the questions shown.
+            const tally = (v) => qs.filter((q) => q.verdict === v).length;
+            const count = (stored, verdict) => (stored === null || stored === undefined ? tally(verdict) : stored);
+            const inProgress = String(a.status).toLowerCase() === 'in progress';
+            const scoreShown = a.score === '' ? a.recalculatedScore : a.score;
+
+            let notes = '';
+            if (inProgress) {
+                notes += '<p class="review-note">This attempt is still in progress. Answers shown are the last autosave and may be incomplete.</p>';
+            }
+            if (String(a.status).toLowerCase() === 'reset') {
+                notes += '<p class="review-note">This attempt was reset. The answers below are what the student had saved before the reset.</p>';
+            }
+            if (a.score !== '' && Number(a.score) !== Number(a.recalculatedScore)) {
+                notes += `<p class="review-note">The recorded score is ${escapeHtml(a.score)}, but the current question sheet gives ${escapeHtml(a.recalculatedScore)}. The questions or key were probably edited after this attempt.</p>`;
+            }
+            if (data.orphanedAnswers > 0) {
+                notes += `<p class="review-note">${escapeHtml(data.orphanedAnswers)} saved answer(s) do not match any question in the current sheet (questions were changed after the exam).</p>`;
+            }
+
+            const stats = `
+                <div class="review-stats">
+                    <div class="review-stat"><strong>${escapeHtml(scoreShown)}</strong><span>${a.score === '' ? 'Score (calculated)' : 'Score'}</span></div>
+                    <div class="review-stat"><strong>${count(a.correctCount, 'correct')}</strong><span>Correct</span></div>
+                    <div class="review-stat"><strong>${count(a.incorrectCount, 'incorrect')}</strong><span>Incorrect</span></div>
+                    <div class="review-stat"><strong>${count(a.unansweredCount, 'unanswered')}</strong><span>Unanswered</span></div>
+                </div>`;
+
+            const filters = `
+                <div class="review-filters" role="group" aria-label="Filter questions">
+                    <button type="button" class="review-filter active" data-filter="all">All (${qs.length})</button>
+                    <button type="button" class="review-filter" data-filter="correct">Correct</button>
+                    <button type="button" class="review-filter" data-filter="incorrect">Incorrect</button>
+                    <button type="button" class="review-filter" data-filter="unanswered">Not answered</button>
+                </div>`;
+
+            const questionsHtml = qs.length === 0
+                ? '<p class="review-note">No questions could be found for this set.</p>'
+                : qs.map((q) => {
+                    const options = ['A', 'B', 'C', 'D'].map((key) => {
+                        const text = String((q.options || {})[key] ?? '');
+                        const classes = ['option-choice'];
+                        if (q.chosen === key) classes.push('selected');
+                        if (q.correct && key === q.correct) classes.push('correct-answer');
+                        else if (q.chosen === key && q.correct && q.chosen !== q.correct) classes.push('wrong-answer');
+                        return `<div class="${classes.join(' ')}">
+                            <span class="option-key">${key}</span>
+                            <span class="option-value">${escapeHtml(text !== '' ? text : `Option ${key}`)}</span>
+                        </div>`;
+                    }).join('');
+
+                    const pick = q.chosen ? `Student chose ${escapeHtml(q.chosen)}` : 'Student did not answer';
+                    const key = q.correct ? `Correct answer: ${escapeHtml(q.correct)}` : 'No usable answer key in the sheet';
+
+                    return `<article class="review-q" data-verdict="${escapeHtml(q.verdict)}">
+                        <div class="review-q-head">
+                            <span class="review-q-no">Question ${escapeHtml(q.no)}</span>
+                            <span>
+                                <span class="review-marks">${escapeHtml(fmtMarks(q.marks))}</span>
+                                <span class="review-tag ${escapeHtml(q.verdict)}">${escapeHtml(VERDICT_LABELS[q.verdict] || q.verdict)}</span>
+                            </span>
+                        </div>
+                        <p class="review-q-text">${escapeHtml(q.question)}</p>
+                        <div class="options-list">${options}</div>
+                        <p class="review-pick">${pick} &middot; ${key}</p>
+                    </article>`;
+                }).join('');
+
+            reviewBody.innerHTML = notes + stats + (qs.length ? filters : '') + `<div id="review-questions">${questionsHtml}</div>`;
+
+            reviewBody.querySelectorAll('.review-filter').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    reviewBody.querySelectorAll('.review-filter').forEach((b) => b.classList.toggle('active', b === btn));
+                    const wanted = btn.dataset.filter;
+                    reviewBody.querySelectorAll('.review-q').forEach((el) => {
+                        el.classList.toggle('hidden', wanted !== 'all' && el.dataset.verdict !== wanted);
+                    });
+                });
+            });
+
+            reviewBody.scrollTop = 0;
+            reviewModal.classList.remove('hidden');
+            document.body.style.overflow = 'hidden';
+            document.getElementById('review-close-btn').focus();
+        }
+
+        function formatSetLabelAdmin(setNo) {
+            return /^\d+$/.test(String(setNo)) ? `Set ${setNo}` : String(setNo);
+        }
+
+        async function resetAttempt(attempt, btn) {
+            const label = `${attempt.name} (${attempt.studentId}) - ${attempt.subject} / ${attempt.chapter} / ${formatSetLabelAdmin(attempt.setNo)}`;
+            const warning = String(attempt.status).toLowerCase() === 'in progress'
+                ? '\n\nThis attempt is still in progress; the student will lose their current answers.'
+                : '';
+            if (!confirm(`Reset this attempt?\n\n${label}${warning}\n\nThe student will be able to take this set again.`)) return;
+
+            clearAdminError();
+            btn.disabled = true;
+            try {
+                await adminCall({ action: 'adminResetAttempt', attemptId: attempt.attemptId });
+                showToast(`Reset ${attempt.name}'s attempt`);
+                await loadAttempts();
+            } catch (error) {
+                btn.disabled = false;
+                showAdminError('Could not reset', error.message);
+            }
+        }
+    </script>
+</body>
+</html>

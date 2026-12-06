@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Exam - Study Material Explorer</title>
+    <!-- Font Awesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Apply saved theme before first paint (avoids a light-mode flash) -->
+    <script>
+        try {
+            var t = localStorage.getItem('preferred-theme');
+            if (t === 'light' || t === 'dark') {
+                document.documentElement.setAttribute('data-theme', t);
+                document.documentElement.style.colorScheme = t;
+            }
+        } catch (e) { /* storage blocked: fall back to system theme */ }
+    </script>
+    <link rel="stylesheet" href="style.css">
+    <script src="common.js"></script>
+    <script src="exam.js"></script>
+</head>
+<body>
+
+    <!-- Navbar matching index.html -->
+    <div id="navbar-placeholder">
+        <nav class="menu">
+            <div class="menu-controls-mobile">
+                <i class="fa-solid fa-file-pen" style="color: var(--primary-color); font-size: 1.3rem;"></i>
+                <span id="mobile-nav-title" class="current-menu-label">Exam</span>
+            </div>
+
+            <div class="nav-links">
+                <div class="nav-brand-item" onclick="window.location.href='index.html'">
+                    <i class="fa-solid fa-folder-tree"></i>
+                    <span>Drive Resource Explorer</span>
+                </div>
+                <button type="button" class="nav-tab" onclick="window.location.href='index.html'">
+                    All Subjects
+                </button>
+                <button type="button" id="nav-exam-tab" class="nav-tab active-tab">
+                    Exam
+                </button>
+            </div>
+
+            <div class="header-controls">
+                <div class="status-pill" title="Google Sheet Connection Status">
+                    <span id="status-dot" class="status-dot pulse"></span>
+                    <span id="status-text">Loading...</span>
+                </div>
+
+                <!-- Theme Switcher -->
+                <div class="theme-container">
+                    <input type="checkbox" id="menu-toggle" aria-label="Toggle theme menu">
+                    <input type="radio" name="theme" id="light" class="theme-radio" onclick="setTheme('light')">
+                    <input type="radio" name="theme" id="dark" class="theme-radio" onclick="setTheme('dark')">
+                    <input type="radio" name="theme" id="system" class="theme-radio" checked onclick="setTheme('system')">
+
+                    <label for="menu-toggle" class="theme-btn-label" title="Switch Theme">
+                        <span class="selected-icon"></span>
+                    </label>
+
+                    <label for="menu-toggle" class="menu-overlay"></label>
+
+                    <div class="dropdown-menu">
+                        <label for="light" class="option-item">
+                            <span class="icon">☀️</span>
+                            <span class="label">Light</span>
+                        </label>
+                        <label for="dark" class="option-item">
+                            <span class="icon">🌖</span>
+                            <span class="label">Dark</span>
+                        </label>
+                        <label for="system" class="option-item">
+                            <span class="icon">🎴</span>
+                            <span class="label">System</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </nav>
+    </div>
+
+    <!-- Main Exam Container -->
+    <main class="results-container exam-container">
+        <!-- Student Verification Popup -->
+        <div id="student-auth-modal" class="auth-modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+            <div class="auth-modal-card">
+                <div class="auth-modal-header">
+                    <div class="auth-modal-icon">
+                        <i class="fa-solid fa-user-check"></i>
+                    </div>
+                    <div>
+                        <h3 id="auth-modal-title">Student Verification</h3>
+                        <p>Verify your Student ID and code to start the exam.</p>
+                    </div>
+                </div>
+
+                <div id="auth-error-msg" class="auth-error hidden" role="alert"></div>
+
+                <!-- Step 1: Enter Student ID -->
+                <div id="auth-step-id" class="auth-step">
+                    <div class="auth-field">
+                        <label for="student-id-input">Student ID</label>
+                        <input type="text" id="student-id-input" placeholder="Enter your Student ID" autocomplete="off">
+                    </div>
+                    <div class="auth-actions">
+                        <a href="index.html" class="donate-btn">
+                            <i class="fa-solid fa-arrow-left"></i> Back
+                        </a>
+                        <button type="button" id="verify-id-btn" class="action-btn" onclick="verifyStudentId()">
+                            <span>Verify ID</span>
+                            <i class="fa-solid fa-arrow-right"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Step 2: Show Name & Class, Enter Code -->
+                <div id="auth-step-code" class="auth-step hidden">
+                    <div class="student-preview-box">
+                        <div class="student-preview-row">
+                            <span class="student-preview-label">Name</span>
+                            <strong id="matched-student-name">-</strong>
+                        </div>
+                        <div class="student-preview-row">
+                            <span class="student-preview-label">Class</span>
+                            <strong id="matched-student-class">-</strong>
+                        </div>
+                    </div>
+
+                    <div class="auth-field">
+                        <label for="student-code-input" id="student-code-label">Verification Code</label>
+                        <input type="password" id="student-code-input" placeholder="Enter your code" autocomplete="off">
+                    </div>
+
+                    <div class="auth-actions">
+                        <button type="button" class="donate-btn" onclick="resetStudentIdStep()">
+                            <i class="fa-solid fa-pen"></i> Change ID
+                        </button>
+                        <button type="button" id="verify-code-btn" class="submit-btn" onclick="verifyStudentCode()">
+                            <i class="fa-solid fa-play"></i>
+                            <span>Start Exam</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Error / Access Notice Banner -->
+        <div id="exam-error-banner" class="notice-banner hidden">
+            <div class="notice-banner-text">
+                <h3><i class="fa-solid fa-circle-exclamation"></i> <span id="exam-error-title">Unable to Load Exam Sheet</span></h3>
+                <p id="exam-error-msg">Something went wrong while loading this exam. Please try again.</p>
+            </div>
+            <button type="button" id="exam-retry-btn" class="action-btn" onclick="retryExamLoad()">
+                <i class="fa-solid fa-rotate-right"></i> Retry
+            </button>
+        </div>
+
+        <!-- Loading State -->
+        <div id="exam-loading-view" class="loader-wrapper hidden">
+            <div class="loader"></div>
+            <p style="font-weight: 600; color: var(--primary-color);">Loading Questions from Google Sheet...</p>
+        </div>
+
+        <!-- Empty State -->
+        <div id="exam-empty-view" class="empty-state hidden">
+            <i class="fa-regular fa-file-lines"></i>
+            <h3>No questions found</h3>
+            <p id="exam-empty-msg">This set does not have any questions yet.</p>
+            <div class="empty-actions">
+                <button type="button" class="action-btn" onclick="retryExamLoad()">
+                    <i class="fa-solid fa-rotate-right"></i> Refresh
+                </button>
+                <a href="index.html" class="donate-btn">
+                    <i class="fa-solid fa-arrow-left"></i> Back to Directory
+                </a>
+            </div>
+        </div>
+
+        <!-- Exam Result Summary (Shown after Submit) -->
+        <section id="exam-result-card" class="result-summary-card hidden">
+            <div class="result-summary-header">
+                <div>
+                    <span id="result-tag" class="result-tag">Exam Submitted</span>
+                    <h3>Your Result</h3>
+                </div>
+                <div class="result-actions">
+                    <button type="button" id="view-answers-btn" class="action-btn" onclick="viewQuestionAnswers()">
+                        <i class="fa-solid fa-eye"></i> View Question &amp; Answer
+                    </button>
+                    <a href="index.html" class="donate-btn">
+                        <i class="fa-solid fa-folder-open"></i> All Subjects
+                    </a>
+                </div>
+            </div>
+
+            <div class="result-stats-grid">
+                <div class="result-stat-box stat-score">
+                    <span id="final-score-value" class="result-stat-value">0</span>
+                    <span class="result-stat-label">Score</span>
+                </div>
+                <div class="result-stat-box stat-correct">
+                    <span id="correct-count" class="result-stat-value">0</span>
+                    <span class="result-stat-label">Correct</span>
+                </div>
+                <div class="result-stat-box stat-incorrect">
+                    <span id="incorrect-count" class="result-stat-value">0</span>
+                    <span class="result-stat-label">Incorrect</span>
+                </div>
+                <div class="result-stat-box stat-unanswered">
+                    <span id="unanswered-count" class="result-stat-value">0</span>
+                    <span class="result-stat-label">Unanswered</span>
+                </div>
+            </div>
+
+            <p id="ungraded-note" class="hidden" style="margin-top: var(--space-md); color: var(--text-color-secondary);"></p>
+        </section>
+
+        <!-- Exam Workspace: Middle Question + Options & Right Side Question Numbers -->
+        <section id="exam-workspace" class="exam-layout hidden">
+            <!-- Middle: Question and Four Options -->
+            <div class="exam-main">
+                <div class="question-card">
+                    <div class="question-card-header">
+                        <span id="question-counter" class="question-badge">Question 1 of 1</span>
+                        <div class="question-header-actions">
+                            <span id="exam-timer-pill" class="exam-timer-pill hidden" aria-live="polite">
+                                <i class="fa-regular fa-clock"></i>
+                                <span id="exam-timer">00:00</span>
+                            </span>
+                            <span id="question-marks" class="marks-badge hidden"></span>
+                            <button type="button" id="clear-answer-btn" class="clear-btn hidden" onclick="clearCurrentAnswer()">
+                                <i class="fa-solid fa-eraser"></i> Clear
+                            </button>
+                        </div>
+                    </div>
+
+                    <h2 id="question-text" class="question-text"></h2>
+
+                    <div id="options-list" class="options-list" role="radiogroup" aria-labelledby="question-text">
+                        <!-- Four options populated from Google Sheet -->
+                    </div>
+
+                    <div class="question-footer">
+                        <div class="question-footer-left">
+                            <button type="button" id="prev-btn" class="donate-btn" onclick="prevQuestion()">
+                                <i class="fa-solid fa-arrow-left"></i>
+                                <span>Previous</span>
+                            </button>
+                            <button type="button" id="next-btn" class="action-btn" onclick="nextQuestion()">
+                                <span>Next</span>
+                                <i class="fa-solid fa-arrow-right"></i>
+                            </button>
+                        </div>
+
+                        <button type="button" id="submit-btn" class="submit-btn" onclick="submitExam()">
+                            <i class="fa-solid fa-check"></i>
+                            <span>Submit Exam</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Side: Question Numbers Palette -->
+            <aside class="exam-sidebar" aria-label="Question Numbers">
+                <div class="palette-card">
+                    <div class="palette-header">
+                        <h3>Question Numbers</h3>
+                        <span id="answered-progress" class="count-badge">0 / 0</span>
+                    </div>
+
+                    <div id="question-numbers-grid" class="question-numbers-grid">
+                        <!-- Question number buttons injected via exam.js -->
+                    </div>
+
+                    <div class="palette-legend">
+                        <div class="legend-item">
+                            <span class="legend-dot answered"></span>
+                            <span>Answered</span>
+                        </div>
+                        <div class="legend-item">
+                            <span class="legend-dot unanswered"></span>
+                            <span>Not Answered</span>
+                        </div>
+                    </div>
+                </div>
+            </aside>
+        </section>
+    </main>
+
+    <!-- Toast Notification Box -->
+    <div id="messageBox" role="status" aria-live="polite">
+        <i class="fa-solid fa-circle-check"></i>
+        <span id="message">Action completed</span>
+    </div>
+</body>
+</html>

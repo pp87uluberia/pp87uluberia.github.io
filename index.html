@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Study Material Explorer</title>
+    <!-- Font Awesome for Folder & Document Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Apply saved theme before first paint (avoids a light-mode flash) -->
+    <script>
+        try {
+            var t = localStorage.getItem('preferred-theme');
+            if (t === 'light' || t === 'dark') {
+                document.documentElement.setAttribute('data-theme', t);
+                document.documentElement.style.colorScheme = t;
+            }
+        } catch (e) { /* storage blocked: fall back to system theme */ }
+    </script>
+    <link rel="stylesheet" href="style.css">
+    <script src="common.js"></script>
+    <script src="app.js"></script>
+</head>
+<body>
+
+    <!-- Navbar matching navbar.css -->
+    <div id="navbar-placeholder">
+        <nav class="menu">
+            <div class="menu-controls-mobile">
+                <i class="fa-solid fa-folder-tree" style="color: var(--primary-color); font-size: 1.3rem;"></i>
+                <span id="mobile-nav-title" class="current-menu-label">Subject Folders</span>
+            </div>
+
+            <div class="nav-links">
+                <div class="nav-brand-item" onclick="navigateToClasses()">
+                    <i class="fa-solid fa-folder-tree"></i>
+                    <span>Drive Resource Explorer</span>
+                </div>
+                <button type="button" id="nav-tab-classes" class="nav-tab hidden" onclick="navigateToClasses()">
+                    All Classes
+                </button>
+                <button type="button" id="nav-tab-subjects" class="nav-tab active-tab" onclick="navigateToSubjects()">
+                    All Subjects
+                </button>
+                <button type="button" id="nav-tab-chapters" class="nav-tab hidden" onclick="renderCurrentView()">
+                    Chapters &amp; Sets
+                </button>
+            </div>
+
+            <div class="header-controls">
+                <div class="status-pill" title="Google Sheet Connection Status">
+                    <span id="status-dot" class="status-dot pulse"></span>
+                    <span id="status-text">Syncing...</span>
+                </div>
+
+                <!-- Theme Switcher matching navbar.css -->
+                <div class="theme-container">
+                    <input type="checkbox" id="menu-toggle" aria-label="Toggle theme menu">
+                    <input type="radio" name="theme" id="light" class="theme-radio" onclick="setTheme('light')">
+                    <input type="radio" name="theme" id="dark" class="theme-radio" onclick="setTheme('dark')">
+                    <input type="radio" name="theme" id="system" class="theme-radio" checked onclick="setTheme('system')">
+
+                    <label for="menu-toggle" class="theme-btn-label" title="Switch Theme">
+                        <span class="selected-icon"></span>
+                    </label>
+
+                    <label for="menu-toggle" class="menu-overlay"></label>
+
+                    <div class="dropdown-menu">
+                        <label for="light" class="option-item">
+                            <span class="icon">☀️</span>
+                            <span class="label">Light</span>
+                        </label>
+                        <label for="dark" class="option-item">
+                            <span class="icon">🌖</span>
+                            <span class="label">Dark</span>
+                        </label>
+                        <label for="system" class="option-item">
+                            <span class="icon">🎴</span>
+                            <span class="label">System</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </nav>
+    </div>
+
+    <!-- Main Container -->
+    <main class="results-container">
+        <header class="results-header">
+            <h1>Study Material Directory</h1>
+            <p id="directory-hint">Select a subject folder to browse chapters and choose your Set No.</p>
+        </header>
+
+        <!-- Fallback / Access Notice Banner -->
+        <div id="fallback-banner" class="notice-banner hidden">
+            <div class="notice-banner-text">
+                <h3><i class="fa-solid fa-circle-info"></i> Showing Sample Folders (Live Sheet Unreachable)</h3>
+                <p id="fallback-reason">The directory could not be loaded from the server.</p>
+            </div>
+            <button type="button" class="action-btn" onclick="fetchSheetData()">
+                <i class="fa-solid fa-rotate-right"></i> Retry Live Sheet
+            </button>
+        </div>
+
+        <!-- Loading State -->
+        <div id="loading-view" class="loader-wrapper">
+            <div class="loader"></div>
+            <p style="font-weight: 600; color: var(--primary-color);">Loading Subject Folders from Google Sheet...</p>
+        </div>
+
+        <!-- VIEW 1: Class Folders Grid (skipped when the directory sheet has no class column) -->
+        <section id="classes-view" class="hidden">
+            <h2 class="section-heading">
+                Classes <span id="class-count" class="count-badge">0</span>
+            </h2>
+
+            <div id="classes-grid" class="folders-grid">
+                <!-- Class folder cards injected via JS -->
+            </div>
+
+            <div id="classes-empty" class="empty-state hidden">
+                <i class="fa-solid fa-school"></i>
+                <h3>No classes found</h3>
+                <p>Try refreshing the sheet data.</p>
+            </div>
+        </section>
+
+        <!-- VIEW 2: Subject Folders Grid (for the selected class) -->
+        <section id="subjects-view" class="hidden">
+            <div id="class-banner" class="subject-banner hidden">
+                <div class="subject-banner-info">
+                    <div class="subject-banner-icon">
+                        <i class="fa-solid fa-school"></i>
+                    </div>
+                    <div>
+                        <span>Selected Class</span>
+                        <h2 id="active-class-title">Class</h2>
+                    </div>
+                </div>
+                <button type="button" class="donate-btn" onclick="navigateToClasses()">
+                    <i class="fa-solid fa-arrow-left"></i>
+                    <span>Back to Classes</span>
+                </button>
+            </div>
+
+            <h2 class="section-heading">
+                Subject Folders <span id="subject-count" class="count-badge">0</span>
+            </h2>
+
+            <div id="subjects-grid" class="folders-grid">
+                <!-- Subject folder cards injected via JS -->
+            </div>
+
+            <div id="subjects-empty" class="empty-state hidden">
+                <i class="fa-solid fa-folder-open"></i>
+                <h3>No subjects found</h3>
+                <p>Try refreshing the sheet data.</p>
+            </div>
+        </section>
+
+        <!-- VIEW 3: Chapters & Set No. Dropdown View -->
+        <section id="chapters-view" class="hidden">
+            <div class="subject-banner">
+                <div class="subject-banner-info">
+                    <div class="subject-banner-icon">
+                        <i class="fa-solid fa-folder-open"></i>
+                    </div>
+                    <div>
+                        <span>Selected Subject Folder</span>
+                        <h2 id="active-subject-title">Subject Title</h2>
+                    </div>
+                </div>
+                <button type="button" class="donate-btn" onclick="navigateToSubjects()">
+                    <i class="fa-solid fa-arrow-left"></i>
+                    <span>Back to Subjects</span>
+                </button>
+            </div>
+
+            <h3 class="section-heading">
+                Chapters &amp; Set Selection <span id="chapter-count" class="count-badge">0</span>
+            </h3>
+
+            <div id="chapters-list" class="chapters-list">
+                <!-- Chapter rows with Set No. dropdowns injected via JS -->
+            </div>
+
+            <div id="chapters-empty" class="empty-state hidden">
+                <i class="fa-regular fa-file-lines"></i>
+                <h3>No chapters found</h3>
+                <p>No chapters are available inside this subject.</p>
+            </div>
+        </section>
+    </main>
+
+    <!-- Toast Notification Box -->
+    <div id="messageBox" role="status" aria-live="polite">
+        <i class="fa-solid fa-circle-check"></i>
+        <span id="message">Set selected</span>
+    </div>
+</body>
+</html>
